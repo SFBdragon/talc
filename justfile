@@ -35,10 +35,9 @@ check: && check-wasm-size check-wasm-perf
     # check that the documentation isn't broken
     rustup run stable cargo test -p talc --doc
     rustup run stable cargo test -p doctest --doc
-    just check-wasm32-docs doctest
-    just check-wasm32-docs talc
-    # rustup run stable check test -p talc --no-run --doc --target wasm32-unknown-unknown
-    # ustup run stable check test -p doctest --no-run --doc --target wasm32-unknown-unknown
+    # run WASM docs and tests
+    rustup run stable wasm-pack test --node talc
+    rustup run stable wasm-pack test --node doctest
     # check whether MSRV has been broken
     rustup run 1.64.0 cargo check -p talc --features=counters
     # check the benchmarks
@@ -311,16 +310,3 @@ plot-wasm-perf:
     plt.tight_layout()
     plt.savefig("{{ wasm_perf_plot }}")
     plt.show()
-
-check-wasm32-docs crate:
-    #!/usr/bin/env bash
-    # Problem: running these doc tests doesn't succeed, because they were compiled to WebAssembly.
-    # There doesn't seem to be a way to "check" docs. `--no-run` doesn't work for `cargo test --doc`
-    output=$(cargo test -p {{ crate }} --doc --target wasm32-unknown-unknown --color always 2>/dev/null)
-    if echo "$output" | grep -qE "Couldn't compile the test."; then
-        echo "{{ crate }}: wasm32 docs check failed"
-        echo "$output"
-        exit 1
-    else
-        echo "{{ crate }}: wasm32 docs check succeeded"
-    fi

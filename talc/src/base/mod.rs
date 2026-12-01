@@ -349,6 +349,16 @@ impl<S: Source, B: Binning> Talc<S, B> {
         let old_end = alloc_to_end(ptr, layout.size());
         let new_end = alloc_to_end(ptr, new_size);
 
+        // Extremely branch-predictable overflow check.
+        // In the rare case (e.g. 4 GiB WASM address space on 64-bit computers)
+        // that this overflows, this simplifies later checks/usage of `new_end`.
+        //
+        // This cannot overflow and NOT fail as `new_size` must be positive and
+        // fit in `isize`.
+        if new_end <= ptr {
+            return false;
+        }
+
         if old_end == new_end {
             #[cfg(feature = "counters")]
             self.counters.account_grow_in_place(layout.size(), new_size);
@@ -369,7 +379,7 @@ impl<S: Source, B: Binning> Talc<S, B> {
             }
 
             let above_end = old_end.add(above_size);
-            if required_chunk_size(new_size) <= above_end as usize - ptr as usize {
+            if new_end <= above_end {
                 self.deregister_gap(old_end, above_size);
 
                 let end_flag = if S::TRACK_HEAP_END {
