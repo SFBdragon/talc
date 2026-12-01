@@ -369,8 +369,7 @@ impl<S: Source, B: Binning> Talc<S, B> {
             }
 
             let above_end = old_end.add(above_size);
-
-            if new_end <= above_end {
+            if required_chunk_size(new_size) <= above_end as usize - ptr as usize {
                 self.deregister_gap(old_end, above_size);
 
                 let end_flag = if S::TRACK_HEAP_END {
@@ -1076,9 +1075,11 @@ impl<S: Source, B: Binning> Talc<S, B> {
             let end: *mut u8 = base.add(size);
             // calculate the lowest aligned pointer above the gap base
             let aligned_base: *mut u8 = ptr_utils::align_up_by_mask(base, align_mask);
+            // calculate the padding below it, which is huge if aligning up wrapped around
+            let padding = (aligned_base as usize).wrapping_sub(base as usize);
 
-            // if the remaining size is sufficient, remove the chunk from the books and return
-            if aligned_base.add(required_size) <= end {
+            // if the remaining size is sufficient, remove the chunk from the books and return.
+            if padding <= size && size - padding >= required_size {
                 self.deregister_gap(base, size);
 
                 // if there's a gap below the aligned allocation base, re-register it as a gap
