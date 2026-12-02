@@ -62,8 +62,14 @@ impl<G: GlobalAlloc> GlobalAllocSource<G> {
     /// # Panics
     ///
     /// Panics if `block_size` is not a power of two. This might be relaxed in the future.
+    ///
+    /// Panics if `block_size` is greater than `isize::MAX / 2`.
     pub const fn with_block_size(allocator: G, block_size: usize) -> Self {
-        assert!(block_size.is_power_of_two());
+        assert!(block_size.is_power_of_two(), "block_size must be a power of two");
+        assert!(
+            block_size <= isize::MAX as usize,
+            "block_size may not be bigger than isize::MAX / 2"
+        );
 
         Self { block_size, allocator, allocation_chain: None }
     }
@@ -90,11 +96,12 @@ unsafe impl<G: GlobalAlloc + Debug> Source for GlobalAllocSource<G> {
             required_size += size_of::<Option<NonNull<Node>>>();
         }
 
-        let required_blocks =
-            (required_size + talc.source.block_size - 1) & !(talc.source.block_size - 1);
+        // Avoid wrapping to zero. Shouldn't practically ever happen, so the branch is very predictable.
+        let required_blocks = required_size.checked_add(talc.source.block_size - 1).ok_or(())?
+            & !(talc.source.block_size - 1);
 
         debug_assert!(CHUNK_UNIT > align_of::<Footer>());
-        let layout = unsafe { Layout::from_size_align_unchecked(required_blocks, BLOCK_ALIGN) };
+        let layout = Layout::from_size_align(required_blocks, BLOCK_ALIGN).map_err(|_| ())?;
         let allocation = unsafe { talc.source.allocator.alloc(layout) };
 
         if allocation.is_null() {
