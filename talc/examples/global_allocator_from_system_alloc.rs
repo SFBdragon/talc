@@ -1,10 +1,7 @@
-#[cfg(not(miri))]
 use std::alloc::System;
 
-#[cfg(not(miri))]
 use spinning_top::RawSpinlock;
 
-#[cfg(not(miri))]
 use talc::{TalcLock, source::GlobalAllocSource};
 
 // Run with:
@@ -17,7 +14,6 @@ use talc::{TalcLock, source::GlobalAllocSource};
 // We'll use it for the sake of example.
 
 #[global_allocator]
-#[cfg(not(miri))]
 static TALC: TalcLock<RawSpinlock, GlobalAllocSource<System>> =
     TalcLock::new(GlobalAllocSource::new(System));
 
