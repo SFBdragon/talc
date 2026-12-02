@@ -6,7 +6,7 @@ use core::alloc::{GlobalAlloc, Layout};
 
 use talc::base::Talc;
 use talc::cell::TalcCell;
-use talc::wasm::{WasmBinning, WasmGrowAndClaim, WasmGrowAndExtend};
+use talc::wasm::{WasmBinning, WasmGrowAndClaim, WasmGrowAndExtend, page_size};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 fn memory_pages() -> usize {
@@ -335,4 +335,46 @@ fn grow_and_extend_interleaved_growth_preserves_contents() {
         verify(ptr, layout.size(), pattern);
         unsafe { cell.dealloc(ptr, layout) };
     }
+}
+
+fn random_actions_preserve_contents(cell: &dyn GlobalAlloc) {
+    let mut rng = Lcg(0xfeed_face_dead_beef);
+    let mut slots: Vec<(*mut u8, Layout, u8)> = Vec::new();
+
+    for _ in 0..2000 {
+        match rng.below(100) {
+            0..=59 => {
+                let layout = random_layout(&mut rng);
+                let pattern = (rng.next() & 0xff) as u8;
+                let ptr = unsafe { cell.alloc(layout) };
+                assert!(!ptr.is_null(), "allocation of {layout:?} failed");
+                fill(ptr, layout.size(), pattern);
+                slots.push((ptr, layout, pattern));
+            }
+            _ if !slots.is_empty() => {
+                let (ptr, layout, pattern) =
+                    slots.swap_remove(rng.below(slots.len() as u64) as usize);
+                verify(ptr, layout.size(), pattern);
+                unsafe { cell.dealloc(ptr, layout) };
+            }
+            _ => {}
+        }
+    }
+
+    for (ptr, layout, pattern) in slots {
+        verify(ptr, layout.size(), pattern);
+        unsafe { cell.dealloc(ptr, layout) };
+    }
+}
+
+#[wasm_bindgen_test]
+fn page_size_1_generic_claim_preserves_contents() {
+    let cell = TalcCell::<_, WasmBinning>::new(page_size::WasmGrowAndClaim::<65536>);
+    random_actions_preserve_contents(&cell);
+}
+
+#[wasm_bindgen_test]
+fn page_size_1_generic_extend_preserves_contents() {
+    let cell = TalcCell::<_, WasmBinning>::new(page_size::WasmGrowAndExtend::<65536>::new());
+    random_actions_preserve_contents(&cell);
 }

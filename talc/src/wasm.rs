@@ -106,6 +106,9 @@ pub const fn new_wasm_dynamic_allocator() -> WasmDynamicTalc {
 /// This increases fragmentation, decreasing memory efficiency somewhat,
 /// but makes the compiled WebAssembly module smaller.
 ///
+/// This is the 64KiB-page-size special case of [`page_size::WasmGrowAndClaim`];
+/// use that directly if the WebAssembly memory being grown has a non-default page size.
+///
 /// # Heap management
 ///
 /// Manual heap management (i.e. using [`Talc::claim`](crate::base::Talc::claim),
@@ -118,31 +121,18 @@ unsafe impl crate::source::Source for WasmGrowAndClaim {
         talc: &mut crate::base::Talc<Self, B>,
         layout: core::alloc::Layout,
     ) -> Result<(), ()> {
-        // Growth strategy: just try to grow enough to avoid OOM again on this allocation
-        // Performance testing shows that it works well even in random actions.
-        let delta_pages = delta_pages_for(layout);
-
-        let prev_memory_end = match memory_grow::<0>(delta_pages) {
-            usize::MAX => return Err(()),
-            prev => prev,
-        };
-
-        let grown_base = (prev_memory_end * PAGE_SIZE) as *mut u8;
-        let grown_size = delta_pages * PAGE_SIZE;
-
-        // This should always succeed. If it doesn't though, return Err(())
-        match unsafe { talc.claim(grown_base, grown_size) } {
-            Some(_) => Ok(()),
-            None => Err(()),
-        }
+        grow_and_claim::<Self, B, DEFAULT_PAGE_SIZE>(talc, layout)
     }
 }
 
 /// This source requests memory from the WebAssembly memory subsystem as needed.
 ///
-/// Unlike [`WasmGrowAndClaim`] it attempts to extend the heap instead of establishing
+/// Unlike [`WasmGrowAndExtend`] it attempts to extend the heap instead of establishing
 /// new heaps. This reduced fragmentation, increasing memory efficiency somewhat,
 /// but makes the compiled WebAssembly module a little bigger.
+///
+/// This is the 64KiB-page-size special case of [`page_size::WasmGrowAndExtend`];
+/// use that directly if the WebAssembly memory being grown has a non-default page size.
 ///
 /// # Heap management
 ///
@@ -170,43 +160,171 @@ unsafe impl crate::source::Source for WasmGrowAndExtend {
         talc: &mut crate::base::Talc<Self, B>,
         layout: core::alloc::Layout,
     ) -> Result<(), ()> {
-        // growth strategy: just try to grow enough to avoid OOM again on this allocation
-        let delta_pages = delta_pages_for(layout);
-
-        let prev_memory_end = match memory_grow::<0>(delta_pages) {
-            usize::MAX => return Err(()),
-            prev => prev,
-        };
-
-        let new_base = (prev_memory_end * PAGE_SIZE) as *mut u8;
-        let new_bytes = delta_pages * PAGE_SIZE;
-        let new_end = ptr_utils::saturating_ptr_add(new_base, new_bytes);
-
-        // try to get base & end, which will fail if prev_heap is empty
-        // otherwise the allocator has been initialized previously
-        if let Some(old_end) = talc.source.end.take() {
-            if old_end.as_ptr() == new_base {
-                let new_end = unsafe { talc.extend(old_end, new_end) };
-                talc.source.end = Some(new_end);
-
-                return Ok(());
-            }
-        }
-
-        talc.source.end = unsafe { talc.claim(new_base, new_bytes) };
-
+        let end = talc.source.end.take();
+        let new_end = grow_and_extend::<Self, B, DEFAULT_PAGE_SIZE>(end, talc, layout)?;
+        talc.source.end = new_end;
         Ok(())
     }
 }
 
-/// WASM page size is 64KiB
-const PAGE_SIZE: usize = 1024 * 64;
+/// Generic, custom-page-size versions of [`WasmGrowAndClaim`] and [`WasmGrowAndExtend`].
+///
+/// These are intended to add explicit support for the
+/// [custom-page-sizes proposal](https://github.com/WebAssembly/custom-page-sizes).
+pub mod page_size {
+    use super::Binning;
+    use core::ptr::NonNull;
+
+    /// This source requests memory from the WebAssembly memory subsystem as needed.
+    ///
+    /// Unlike [`WasmGrowAndExtend`] it always creates new heaps; never extends the previous.
+    /// This increases fragmentation, decreasing memory efficiency somewhat,
+    /// but makes the compiled WebAssembly module smaller.
+    ///
+    /// # Page size
+    ///
+    /// `PAGE_SIZE` must match the page size of the WebAssembly memory this source grows,
+    /// i.e. the unit `memory.grow`/`memory.size` operate in.
+    ///
+    /// `PAGE_SIZE` must be a power of two.
+    ///
+    /// # Heap management
+    ///
+    /// Manual heap management (i.e. using [`Talc::claim`](crate::base::Talc::claim),
+    /// [`Talc::resize`](crate::base::Talc::resize), etc.) directly is not allowed, and will cause UB.
+    #[derive(Debug)]
+    pub struct WasmGrowAndClaim<const PAGE_SIZE: usize>;
+
+    impl<const PAGE_SIZE: usize> WasmGrowAndClaim<PAGE_SIZE> {
+        const PAGE_SIZE_IS_POWER_OF_TWO: () = assert!(PAGE_SIZE.is_power_of_two());
+    }
+
+    unsafe impl<const PAGE_SIZE: usize> crate::source::Source for WasmGrowAndClaim<PAGE_SIZE> {
+        fn acquire<B: Binning>(
+            talc: &mut crate::base::Talc<Self, B>,
+            layout: core::alloc::Layout,
+        ) -> Result<(), ()> {
+            let () = Self::PAGE_SIZE_IS_POWER_OF_TWO;
+
+            super::grow_and_claim::<Self, B, PAGE_SIZE>(talc, layout)
+        }
+    }
+
+    /// This source requests memory from the WebAssembly memory subsystem as needed.
+    ///
+    /// Unlike [`WasmGrowAndClaim`] it attempts to extend the heap instead of establishing
+    /// new heaps. This reduced fragmentation, increasing memory efficiency somewhat,
+    /// but makes the compiled WebAssembly module a little bigger.
+    ///
+    /// # Page size
+    ///
+    /// `PAGE_SIZE` must match the page size of the WebAssembly memory this source grows,
+    /// i.e. the unit `memory.grow`/`memory.size` operate in.
+    ///
+    /// `PAGE_SIZE` must be a power of two.
+    ///
+    /// # Heap management
+    ///
+    /// Manual heap management (i.e. using [`Talc::claim`](crate::base::Talc::claim),
+    /// [`Talc::resize`](crate::base::Talc::resize), etc.) directly is not allowed, and will cause UB.
+    #[derive(Debug, Default)]
+    pub struct WasmGrowAndExtend<const PAGE_SIZE: usize> {
+        end: Option<NonNull<u8>>,
+    }
+
+    impl<const PAGE_SIZE: usize> WasmGrowAndExtend<PAGE_SIZE> {
+        const PAGE_SIZE_IS_POWER_OF_TWO: () = assert!(PAGE_SIZE.is_power_of_two());
+
+        /// Create a [`WasmGrowAndExtend`] source.
+        ///
+        /// This is an source that requests more memory
+        /// from the WebAssembly memory subsystem as needed,
+        /// extending the arena to encompass the additional memory.
+        pub const fn new() -> Self {
+            let () = Self::PAGE_SIZE_IS_POWER_OF_TWO;
+            Self { end: None }
+        }
+    }
+
+    // SAFETY: does not invoke a Rust allocator or use allocated container types.
+    unsafe impl<const PAGE_SIZE: usize> crate::source::Source for WasmGrowAndExtend<PAGE_SIZE> {
+        fn acquire<B: Binning>(
+            talc: &mut crate::base::Talc<Self, B>,
+            layout: core::alloc::Layout,
+        ) -> Result<(), ()> {
+            let end = talc.source.end.take();
+            let new_end = super::grow_and_extend::<Self, B, PAGE_SIZE>(end, talc, layout)?;
+            talc.source.end = new_end;
+            Ok(())
+        }
+    }
+}
+
+/// Growth strategy: just try to grow enough to avoid OOM again on this allocation.
+/// Performance testing shows that it works well even in random actions.
+fn grow_and_claim<S: crate::source::Source, B: Binning, const PAGE_SIZE: usize>(
+    talc: &mut crate::base::Talc<S, B>,
+    layout: core::alloc::Layout,
+) -> Result<(), ()> {
+    let delta_pages = delta_pages_for::<PAGE_SIZE>(layout);
+
+    let prev_memory_end = match memory_grow::<0>(delta_pages) {
+        usize::MAX => return Err(()),
+        prev => prev,
+    };
+
+    let grown_base = (prev_memory_end * PAGE_SIZE) as *mut u8;
+    let grown_size = delta_pages * PAGE_SIZE;
+
+    // This should always succeed. If it doesn't though, return Err(())
+    match unsafe { talc.claim(grown_base, grown_size) } {
+        Some(_) => Ok(()),
+        None => Err(()),
+    }
+}
+
+/// Growth strategy: just try to grow enough to avoid OOM again on this allocation.
+///
+/// `end` is taken by value (rather than `&mut`) specifically so this can be shared between
+/// the plain and custom-page-size `WasmGrowAndExtend`s: it'd otherwise conflict with the `talc`
+/// borrow, since in both cases `end` lives behind `talc.source`. The caller is expected to
+/// `take()` it out of `talc.source.end` beforehand and store the result back afterward.
+fn grow_and_extend<S: crate::source::Source, B: Binning, const PAGE_SIZE: usize>(
+    mut end: Option<NonNull<u8>>,
+    talc: &mut crate::base::Talc<S, B>,
+    layout: core::alloc::Layout,
+) -> Result<Option<NonNull<u8>>, ()> {
+    let delta_pages = delta_pages_for::<PAGE_SIZE>(layout);
+
+    let prev_memory_end = match memory_grow::<0>(delta_pages) {
+        usize::MAX => return Err(()),
+        prev => prev,
+    };
+
+    let new_base = (prev_memory_end * PAGE_SIZE) as *mut u8;
+    let new_bytes = delta_pages * PAGE_SIZE;
+    let new_end = ptr_utils::saturating_ptr_add(new_base, new_bytes);
+
+    // try to get base & end, which will fail if prev_heap is empty
+    // otherwise the allocator has been initialized previously
+    if let Some(old_end) = end.take() {
+        if old_end.as_ptr() == new_base {
+            let new_end = unsafe { talc.extend(old_end, new_end) };
+            return Ok(Some(new_end));
+        }
+    }
+
+    Ok(unsafe { talc.claim(new_base, new_bytes) })
+}
+
+/// Default WASM page size is 64KiB
+const DEFAULT_PAGE_SIZE: usize = 1024 * 64;
 
 /// Pages a claimed/extended heap needs to fit `layout`, accounting for the
 /// chunk's required size, claim overhead, and alignment padding. Undersizing
 /// this makes `allocate` acquire heaps that can never fit the allocation,
 /// looping until the wasm memory limit.
-fn delta_pages_for(layout: core::alloc::Layout) -> usize {
+fn delta_pages_for<const PAGE_SIZE: usize>(layout: core::alloc::Layout) -> usize {
     let mut required =
         crate::base::chunk::required_chunk_size(layout.size()) + crate::base::CHUNK_UNIT;
     if layout.align() > crate::base::CHUNK_UNIT {
