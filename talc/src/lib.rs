@@ -13,6 +13,9 @@
 // lock_api from Talc's public API, so it shouldn't be an API liability.
 pub use lock_api;
 
+#[cfg(feature = "lock_api_05")]
+pub use lock_api_05;
+
 #[cfg(test)]
 #[macro_use]
 mod test_utils;
@@ -24,6 +27,7 @@ pub mod cell;
 pub mod source;
 pub mod sync;
 pub mod wasm;
+pub mod wrapper;
 
 pub use base::binning::DefaultBinning;
 

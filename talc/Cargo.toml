@@ -20,6 +20,8 @@ disable-realloc-in-place = []
 # of allocator invariants with large performance cost
 error-scanning-std = ["allocator-api2/std"]
 
+lock_api_05 = ["dep:lock_api_05"]
+
 # os = [
 #     "dep:libc",
 #     "dep:windows-sys",
@@ -32,6 +34,7 @@ error-scanning-std = ["allocator-api2/std"]
 [dependencies]
 allocator-api2 = { version = "0.4", default-features = false, features = ["alloc"] }
 lock_api = { version = "0.4", default-features = false }
+lock_api_05 = { package = "lock_api", version = "0.5", optional = true }
 
 [dev-dependencies]
 talc = { path = ".", features = ["error-scanning-std"] }

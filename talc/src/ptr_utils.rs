@@ -1,16 +1,8 @@
-use core::ptr::NonNull;
-
 #[inline]
 pub fn is_aligned_to(ptr: *mut u8, align: usize) -> bool {
     debug_assert!(align.is_power_of_two());
 
     ptr as usize & (align - 1) == 0
-}
-
-#[inline]
-pub fn nonnull_slice_from_raw_parts(nn: NonNull<u8>, len: usize) -> NonNull<[u8]> {
-    // SAFETY: if `nn` is non-null, then the resulting slice is non-null
-    unsafe { NonNull::new_unchecked(core::ptr::slice_from_raw_parts_mut(nn.as_ptr(), len)) }
 }
 
 #[inline]
