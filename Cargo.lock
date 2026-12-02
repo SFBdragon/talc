@@ -783,7 +783,6 @@ dependencies = [
  "dlmalloc",
  "lol_alloc",
  "rlsf",
- "spin",
  "talc 5.1.1",
 ]
 

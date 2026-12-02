@@ -349,6 +349,16 @@ impl<S: Source, B: Binning> Talc<S, B> {
         let old_end = alloc_to_end(ptr, layout.size());
         let new_end = alloc_to_end(ptr, new_size);
 
+        // Extremely branch-predictable overflow check.
+        // In the rare case (e.g. 4 GiB WASM address space on 64-bit computers)
+        // that this overflows, this simplifies later checks/usage of `new_end`.
+        //
+        // This cannot overflow and NOT fail as `new_size` must be positive and
+        // fit in `isize`.
+        if new_end <= ptr {
+            return false;
+        }
+
         if old_end == new_end {
             #[cfg(feature = "counters")]
             self.counters.account_grow_in_place(layout.size(), new_size);
@@ -369,7 +379,6 @@ impl<S: Source, B: Binning> Talc<S, B> {
             }
 
             let above_end = old_end.add(above_size);
-
             if new_end <= above_end {
                 self.deregister_gap(old_end, above_size);
 
@@ -1076,9 +1085,11 @@ impl<S: Source, B: Binning> Talc<S, B> {
             let end: *mut u8 = base.add(size);
             // calculate the lowest aligned pointer above the gap base
             let aligned_base: *mut u8 = ptr_utils::align_up_by_mask(base, align_mask);
+            // calculate the padding below it, which is huge if aligning up wrapped around
+            let padding = (aligned_base as usize).wrapping_sub(base as usize);
 
-            // if the remaining size is sufficient, remove the chunk from the books and return
-            if aligned_base.add(required_size) <= end {
+            // if the remaining size is sufficient, remove the chunk from the books and return.
+            if padding <= size && size - padding >= required_size {
                 self.deregister_gap(base, size);
 
                 // if there's a gap below the aligned allocation base, re-register it as a gap

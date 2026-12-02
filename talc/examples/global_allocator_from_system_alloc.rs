@@ -1,3 +1,4 @@
+#[cfg(not(miri))]
 use std::alloc::System;
 
 #[cfg(not(miri))]
