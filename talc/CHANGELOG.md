@@ -1,5 +1,28 @@
 # Changelog
 
+#### v5.2.0
+
+- Feature for [#58](https://github.com/SFBdragon/talc/issues/58): added the `lock_api_05` feature for
+  `lock_api` 0.5 support. Thanks [bjorn3](https://github.com/bjorn3) for the request!
+
+- Feature for [#42](https://github.com/SFBdragon/talc/issues/42): added built-in support for custom WASM
+  page sizes via `talc::wasm::page_size::WasmGrowAndClaim<PAGE_SIZE>` and
+  `talc::wasm::page_size::WasmGrowAndExtend<PAGE_SIZE>`.
+  Thanks [max-dau](https://github.com/max-dau) for the guidance!
+
+- Added the `impl_alloc_traits_for_talc_wrapper!` macro, generating `GlobalAlloc` and `Allocator`
+  implementations for a type that wraps `Talc`, to make implementing custom wrapper types easier.
+  `TalcCell` and `TalcLock` are now built on top of this macro.
+
+- Bug fixes for [#59](https://github.com/SFBdragon/talc/issues/59), [#60](https://github.com/SFBdragon/talc/issues/60),
+  and [#61](https://github.com/SFBdragon/talc/issues/61). Generally improving soundness. 
+  Thanks [charlesxsh](https://github.com/charlesxsh) and [charlesxsh](https://github.com/charlesxsh) for the reports.
+
+- Bug fix: fixed UB on pointer provenance under Stacked Borrows. User allocation pointers could be
+  narrowed to exclude the nearby allocator metadata, so the allocator's pointer arithmetic to reach
+  that metadata would trigger a violation. Pointers are now exposed and re-exposed as needed.
+
+
 #### v5.1.1
 
 - Re-export `lock_api` as `talc::lock_api`. This is mostly for convenience, and potentially reducing

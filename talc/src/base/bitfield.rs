@@ -26,7 +26,12 @@ pub trait BitField:
     ///
     /// This is usually accomplished with a shift and a trailing-zeros-count.
     ///
-    /// `b` will be less than [`BITS`](BitField::BITS).
+    /// `b` must be less than [`BITS`](BitField::BITS).
+    ///
+    /// The above is sometimes treated as a safety invariant by implementors,
+    /// so it's possible to cause UB/unsoundness by mis-using this function.
+    /// Currently, this is guarded against if `debug-assertions` are enabled.
+    /// This function will be unsafe in version 6 of the Talc API.
     fn bit_scan_forward(&self, b: u32) -> u32;
 
     // /// Find the highest set bit at index b or less.
@@ -34,22 +39,37 @@ pub trait BitField:
     // ///
     // /// This is usually accomplished with a shift and a leading-zeros-count.
     // ///
-    // /// `b` will be less than [`BITS`](BitField::BITS).
+    // /// `b` must be less than [`BITS`](BitField::BITS).
     // fn bit_scan_reverse(&self, b: u32) -> u32;
 
     /// Set the bit at index b.
     ///
-    /// `b` will be less than [`BITS`](BitField::BITS).
+    /// `b` must be less than [`BITS`](BitField::BITS).
+    ///
+    /// The above is sometimes treated as a safety invariant by implementors,
+    /// so it's possible to cause UB/unsoundness by mis-using this function.
+    /// Currently, this is guarded against if `debug-assertions` are enabled.
+    /// This function will be unsafe in version 6 of the Talc API.
     fn set_bit(&mut self, b: u32);
 
     /// Clear the bit at index b.
     ///
-    /// `b` will be less than [`BITS`](BitField::BITS).
+    /// `b` must be less than [`BITS`](BitField::BITS).
+    ///
+    /// The above is sometimes treated as a safety invariant by implementors,
+    /// so it's possible to cause UB/unsoundness by mis-using this function.
+    /// Currently, this is guarded against if `debug-assertions` are enabled.
+    /// This function will be unsafe in version 6 of the Talc API.
     fn clear_bit(&mut self, b: u32);
 
     /// Read the bit at index b.
     ///
-    /// `b` will be less than [`BITS`](BitField::BITS).
+    /// `b` must be less than [`BITS`](BitField::BITS).
+    ///
+    /// The above is sometimes treated as a safety invariant by implementors,
+    /// so it's possible to cause UB/unsoundness by mis-using this function.
+    /// Currently, this is guarded against if `debug-assertions` are enabled.
+    /// This function will be unsafe in version 6 of the Talc API.
     fn read_bit(&self, b: u32) -> bool;
 }
 
@@ -107,6 +127,8 @@ impl<const N: usize, B: BitField> BitField for [B; N] {
     const ZEROES: Self = [B::ZEROES; N];
 
     fn bit_scan_forward(&self, b: u32) -> u32 {
+        debug_assert!(b < Self::BITS);
+
         if N == 0 {
             0
         } else if N == 1 {
@@ -174,6 +196,8 @@ impl<const N: usize, B: BitField> BitField for [B; N] {
     // }
 
     fn set_bit(&mut self, b: u32) {
+        debug_assert!(b < Self::BITS);
+
         let array_index = b / B::BITS;
         let bit_index = b & (B::BITS - 1);
 
@@ -183,6 +207,8 @@ impl<const N: usize, B: BitField> BitField for [B; N] {
     }
 
     fn clear_bit(&mut self, b: u32) {
+        debug_assert!(b < Self::BITS);
+
         let array_index = b / B::BITS;
         let bit_index = b & (B::BITS - 1);
 
@@ -192,6 +218,8 @@ impl<const N: usize, B: BitField> BitField for [B; N] {
     }
 
     fn read_bit(&self, b: u32) -> bool {
+        debug_assert!(b < Self::BITS);
+
         let array_index = b / B::BITS;
         let bit_index = b & (B::BITS - 1);
 
@@ -250,6 +278,8 @@ impl<L1B: BitField, L2B: BitField + core::fmt::UpperHex, const L1LEN: usize> Bit
     const ZEROES: Self = Self { l1: L1B::ZEROES, l2: [L2B::ZEROES; L1LEN] };
 
     fn bit_scan_forward(&self, b: u32) -> u32 {
+        debug_assert!(b < Self::BITS);
+
         if L1LEN as u32 >= L1B::BITS {
             panic!(
                 "To avoid an extra branch in `bit_scan_forward` here, we require that L1LEN is less than L1B::BITS."
@@ -308,6 +338,8 @@ impl<L1B: BitField, L2B: BitField + core::fmt::UpperHex, const L1LEN: usize> Bit
     // }
 
     fn set_bit(&mut self, b: u32) {
+        debug_assert!(b < Self::BITS);
+
         let array_index = b / L2B::BITS;
         let bit_index = b & (L2B::BITS - 1);
 
@@ -318,6 +350,8 @@ impl<L1B: BitField, L2B: BitField + core::fmt::UpperHex, const L1LEN: usize> Bit
     }
 
     fn clear_bit(&mut self, b: u32) {
+        debug_assert!(b < Self::BITS);
+
         let array_index = b / L2B::BITS;
         let bit_index = b & (L2B::BITS - 1);
 
@@ -331,6 +365,8 @@ impl<L1B: BitField, L2B: BitField + core::fmt::UpperHex, const L1LEN: usize> Bit
     }
 
     fn read_bit(&self, b: u32) -> bool {
+        debug_assert!(b < Self::BITS);
+
         let array_index = b / L2B::BITS;
         let bit_index = b & (L2B::BITS - 1);
 
