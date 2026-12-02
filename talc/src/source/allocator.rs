@@ -173,7 +173,7 @@ impl<G: Allocator> Drop for AllocatorSource<G> {
             unsafe {
                 for node_ptr in Node::iter_mut(chain.as_ptr().read()) {
                     let footer = node_ptr.cast::<Footer>().as_ptr();
-                    let layout = Layout::from_size_align_unchecked((*footer).size, CHUNK_UNIT);
+                    let layout = Layout::from_size_align_unchecked((*footer).size, BLOCK_ALIGN);
                     self.allocator.deallocate((*footer).base, layout);
                 }
             }
