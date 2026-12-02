@@ -87,14 +87,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: extractions/setup-just@v3
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-gnu, wasm32-unknown-unknown
+      - uses: jetli/wasm-pack-action@v0.4.0
       - uses: Swatinem/rust-cache@v2
       - run: |
           # check that the documentation isn't broken
           rustup run stable cargo test -p talc --doc
           rustup run stable cargo test -p doctest --doc
-          just check-wasm32-docs talc
-          just check-wasm32-docs doctest
+
+          # run the WASM docs and tests (runs under Node.js, installed by default on ubuntu-latest)
+          rustup run stable wasm-pack test --node talc
+          rustup run stable wasm-pack test --node doctest
