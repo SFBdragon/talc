@@ -18,7 +18,7 @@ Performance:
 Features:
 - Safe, lockless `TalcCell` for single-threaded allocation with `GlobalAlloc` and `Allocator`
 - Flexible locking using `lock_api` for multi-threaded allocation using `TalcLock`
-- Supports `allocator-api2` for using the `Allocator` API in safe Rust
+- Supports `allocator-api2` for using the `Allocator` API in stable Rust with low MSRV
 - `"counters"`: Provides allocation statistics for debugging and performance insights
 - Supports creating and resizing arbitrarily many heaps, manually or automatically
 - Supports automatic reclaim of unused memory
