@@ -368,13 +368,13 @@ fn random_actions_preserve_contents(cell: &dyn GlobalAlloc) {
 }
 
 #[wasm_bindgen_test]
-fn page_size_1_generic_claim_preserves_contents() {
+fn page_size_generic_claim_preserves_contents() {
     let cell = TalcCell::<_, WasmBinning>::new(page_size::WasmGrowAndClaim::<65536>);
     random_actions_preserve_contents(&cell);
 }
 
 #[wasm_bindgen_test]
-fn page_size_1_generic_extend_preserves_contents() {
+fn page_size_generic_extend_preserves_contents() {
     let cell = TalcCell::<_, WasmBinning>::new(page_size::WasmGrowAndExtend::<65536>::new());
     random_actions_preserve_contents(&cell);
 }

@@ -1,9 +1,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 
-#[cfg(not(miri))]
 use spinning_top::RawSpinlock;
 
-#[cfg(not(miri))]
 use talc::{TalcLock, source::Claim};
 
 // Run with:
@@ -21,7 +19,6 @@ use talc::{TalcLock, source::Claim};
 // This means that `Manual` won't cut it.
 
 #[global_allocator]
-#[cfg(not(miri))]
 static TALC: TalcLock<RawSpinlock, Claim> = TalcLock::new(unsafe {
     use talc::{DefaultBinning, min_first_heap_size};
 
@@ -50,7 +47,6 @@ fn main() {
         System.alloc(layout)
     };
 
-    #[cfg(not(miri))]
     let _main_heap = unsafe {
         // Safety: The memory in `main_arena` is same for reads and writes,
         // and does not overlap with any other arena.

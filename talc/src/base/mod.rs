@@ -255,6 +255,10 @@ impl<S: Source, B: Binning> Talc<S, B> {
         #[cfg(feature = "counters")]
         self.counters.account_dealloc(layout.size());
 
+        // `ptr`'s provenance may have been narrowed after allocation to
+        // exclude the allocation metadata after it.
+        let ptr = ptr_utils::reexpose(ptr);
+
         let mut chunk_base = ptr;
         let mut chunk_end = alloc_to_end(ptr, layout.size());
         let tag = end_to_tag(chunk_end).read();
@@ -346,6 +350,10 @@ impl<S: Source, B: Binning> Talc<S, B> {
         debug_assert!(new_size >= layout.size());
         self.scan_for_errors();
 
+        // `ptr`'s provenance may have been narrowed after allocation to
+        // exclude the allocation metadata after it.
+        let ptr = ptr_utils::reexpose(ptr);
+
         let old_end = alloc_to_end(ptr, layout.size());
         let new_end = alloc_to_end(ptr, new_size);
 
@@ -428,6 +436,10 @@ impl<S: Source, B: Binning> Talc<S, B> {
         debug_assert!(new_size != 0);
         debug_assert!(new_size <= layout.size());
         self.scan_for_errors();
+
+        // `ptr`'s provenance may have been narrowed after allocation to
+        // exclude the allocation metadata after it.s
+        let ptr = ptr_utils::reexpose(ptr);
 
         let mut chunk_end = alloc_to_end(ptr, layout.size());
         let new_end = alloc_to_end(ptr, new_size);
@@ -620,6 +632,10 @@ impl<S: Source, B: Binning> Talc<S, B> {
     /// let arena = unsafe { talc.claim((&raw mut ARENA).cast(), 5000).unwrap() };
     /// ```
     pub unsafe fn claim(&mut self, base: *mut u8, size: usize) -> Option<NonNull<u8>> {
+        // Expose `base`'s provenance so that pointers later reconstructed from
+        // addresses within this heap (see `ptr_utils::reexpose`) can inherit it.
+        ptr_utils::expose(base);
+
         // Check if `base + size` overflows. If so, that's okay, just claim up to the top.
         // Currently we never claim the last CHUNK_UNIT of memory. Talc could be changed
         // to be able to use them (i.e. support the end wrapping to NULL) however
@@ -796,6 +812,10 @@ impl<S: Source, B: Binning> Talc<S, B> {
     /// ```
     pub unsafe fn extend(&mut self, heap_end: NonNull<u8>, new_end: *mut u8) -> NonNull<u8> {
         self.scan_for_errors();
+
+        // Expose `new_end`'s provenance so that pointers later reconstructed from
+        // addresses within this heap (see `ptr_utils::reexpose`) can inherit it.
+        ptr_utils::expose(new_end);
 
         let heap_end_ptr = heap_end.as_ptr();
 
